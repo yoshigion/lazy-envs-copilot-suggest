@@ -19,8 +19,6 @@ return {
     { "milanglacier/minuet-ai.nvim" },
     { "nvim-lua/plenary.nvim" },
     -- copilot-cmp
-    { "zbirenbaum/copilot-cmp" },  -- ← 追加
-    { "zbirenbaum/copilot.lua" },
   },
   config = function()
     local cmp = require("cmp")
@@ -66,7 +64,6 @@ return {
         { name = "llm" }, -- ← gpt を llm.nvim 経由で使う場合
         { name = "buffer" },
         { name = "path" },
-        { name = "copilot" }, -- ← copilot-cmp を使う場合
       }),
     })
   end,
