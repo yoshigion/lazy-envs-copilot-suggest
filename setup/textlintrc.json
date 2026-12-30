@@ -1,0 +1,16 @@
+{
+  "plugins": {
+    "asciidoctor": true
+  },
+  "rules": {
+    "preset-ja-technical-writing": {
+      "no-mix-dearu-desumasu": {
+        "preferInHeader": "",
+        "preferInBody": "ですます",
+        "preferInList": "",
+        "strict": false
+      },
+      "max-kanji-continuous-len": { "max": 8 }
+    }
+  }
+}

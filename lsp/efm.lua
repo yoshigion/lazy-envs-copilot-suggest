@@ -1,13 +1,28 @@
 -- ~/.config/nvim/lsp/efm.lua
--- efm-langserver 経由で textlint を AsciiDoc の診断として使う設定。
--- Neovim 0.11+ のネイティブ LSP 設定方式 (vim.lsp.config / vim.lsp.enable) 前提。
--- lua/plugins/lsp.lua 側の vim.lsp.enable({ ... }) に "efm" を含めること。
+-- efm-langserver 経由で textlint を AsciiDoc / Markdown の診断として使う設定。
+-- 有効化は lua/configs/lsp.lua。
+
+local textlint = {
+  -- グローバルインストール(npm install -g)前提で textlint を直接呼ぶ。
+  -- プロジェクトローカル運用に戻す場合は
+  -- "npx --no-install textlint --format unix --stdin --stdin-filename ${INPUT}" に変更。
+  -- ${INPUT} を --stdin-filename に渡すことで、拡張子に応じたパーサーが選ばれる
+  -- （.adoc は textlint-plugin-asciidoctor、.md は標準の Markdown）。
+  lintCommand = "textlint --format unix --stdin --stdin-filename ${INPUT}",
+  lintStdin = true,
+  -- textlint --format unix の出力: /path/file.adoc:12:5: メッセージ [ルール名]
+  lintFormats = { "%f:%l:%c: %m" },
+  -- textlint は指摘ありのとき exit code 1 を返すのでエラー扱いにしない
+  lintIgnoreExitCode = true,
+  lintSource = "textlint",
+  rootMarkers = { ".textlintrc.json", ".textlintrc" },
+}
 
 return {
   cmd = { "efm-langserver" },
 
   -- .adoc / .asciidoc は Neovim 標準の filetype 検出で asciidoc になる
-  filetypes = { "asciidoc" },
+  filetypes = { "asciidoc", "markdown" },
 
   -- プロジェクトルートの判定。.textlintrc.json を最優先にすることで
   -- プロジェクトローカルの textlint 設定が使われる
@@ -28,23 +43,8 @@ return {
   settings = {
     rootMarkers = { ".textlintrc.json", ".textlintrc", ".git/" },
     languages = {
-      asciidoc = {
-        {
-          -- グローバルインストール(npm install -g)前提で textlint を直接呼ぶ。
-          -- プロジェクトローカル運用に戻す場合は
-          -- "npx --no-install textlint --format unix --stdin --stdin-filename ${INPUT}" に変更。
-          -- ${INPUT} を --stdin-filename に渡すことで textlint-plugin-asciidoctor が
-          -- 拡張子 .adoc を認識して AsciiDoc パーサーを選択する。
-          lintCommand = "textlint --format unix --stdin --stdin-filename ${INPUT}",
-          lintStdin = true,
-          -- textlint --format unix の出力: /path/file.adoc:12:5: メッセージ [ルール名]
-          lintFormats = { "%f:%l:%c: %m" },
-          -- textlint は指摘ありのとき exit code 1 を返すのでエラー扱いにしない
-          lintIgnoreExitCode = true,
-          lintSource = "textlint",
-          rootMarkers = { ".textlintrc.json", ".textlintrc" },
-        },
-      },
+      asciidoc = { textlint },
+      markdown = { textlint },
     },
   },
 }

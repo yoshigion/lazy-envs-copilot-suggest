@@ -18,7 +18,6 @@ return {
     { "rafamadriz/friendly-snippets" },
     { "milanglacier/minuet-ai.nvim" },
     { "nvim-lua/plenary.nvim" },
-    -- copilot-cmp
   },
   config = function()
     local cmp = require("cmp")
@@ -57,14 +56,15 @@ return {
         ["<C-e>"] = cmp.mapping.abort(),
         ["<C-j>"] = require("minuet").make_cmp_map(),  -- 手動でClaude補完を呼ぶ
       }),
-      sources = cmp.config.sources({
+      performance = { fetching_timeout = 2000 }, -- Claude 補完の応答を待つ（既定の 500ms では間に合わない）
+      -- lazydev（vim.* API。Lua のみ）だけは他より先のグループに置く
+      sources = vim.list_extend({ { name = "lazydev", group_index = 0 } }, cmp.config.sources({
         { name = "nvim_lsp" },
         { name = "luasnip" }, -- For luasnip users.
         { name = "minuet" }, -- ← claude を minuet-ai 経由で使う場合
-        { name = "llm" }, -- ← gpt を llm.nvim 経由で使う場合
         { name = "buffer" },
         { name = "path" },
-      }),
+      })),
     })
   end,
 }

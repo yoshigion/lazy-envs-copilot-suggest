@@ -1,0 +1,176 @@
+local W = vim.fs.normalize(vim.uv.fs_realpath(vim.env.WORK))
+local only = vim.split(vim.env.ONLY or "", "%s+", { trimempty = true })
+local pass, fail = 0, 0
+
+local function say(s) io.stdout:write(s .. "\n") end
+local function report(ok, label, detail)
+  if ok then pass = pass + 1 else fail = fail + 1 end
+  say(("  %s %-46s %s"):format(ok and "OK" or "NG", label, detail or ""))
+end
+local function wait(ms, f) return vim.wait(ms, f, 50) end
+local last_msg = ""
+vim.notify = function(m) last_msg = m end
+vim.api.nvim_echo = function() end -- 結果表示と混ざるのを防ぐ
+
+local function cursor_on(line_pat, word)
+  local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+  for i, l in ipairs(lines) do
+    if l:find(line_pat, 1, true) then
+      local s = l:find(line_pat, 1, true) + (line_pat:find(word, 1, true) - 1)
+      vim.api.nvim_win_set_cursor(0, { i, s - 1 })
+      return
+    end
+  end
+  error("pattern not found: " .. line_pat)
+end
+local function press(keys)
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "x", false)
+end
+local function place()
+  return vim.api.nvim_buf_get_name(0):gsub("^" .. vim.pesc(W) .. "/", "") .. ":" .. vim.fn.line(".")
+end
+local J = require("configs.jump")
+local function via() return J.last and J.last.via or "-" end
+
+---@param t {dir:string,file:string,at:string,word:string,to:string,lsp:string?,keys:string?,label:string,nolsp:boolean?}
+local function jump(t)
+  vim.cmd("silent! %bwipeout!")
+  local src = W .. "/" .. t.dir .. "/" .. t.file
+  vim.cmd.edit(src)
+  if t.lsp then
+    wait(60000, function()
+      local c = vim.lsp.get_clients({ bufnr = 0, name = t.lsp })[1]
+      return c and c.initialized and c:supports_method("textDocument/definition")
+    end)
+  end
+  local from
+  -- 索引が終わるまでは ctags が答えることがあるため、期待した段が答えるまで繰り返す
+  local ok = wait(t.lsp and 40000 or 6000, function()
+    if vim.api.nvim_buf_get_name(0) ~= src then vim.cmd.edit(src) end
+    cursor_on(t.at, t.word)
+    from, J.last = place(), nil
+    press(t.keys or "gd")
+    return wait(3500, function() return place() == t.to and (not t.via or via() == t.via) end)
+  end)
+  local got, how = place(), via()
+  report(ok, t.label, ("%s → %s [%s]"):format(from, got, how))
+  if ok and not t.keys then
+    press("<C-t>")
+    if not wait(1000, function() return place() == from end) then report(false, "  <C-t> で戻る", place()) end
+  end
+end
+
+local function wait_tags(dir)
+  local p = require("configs.tags").path(W .. "/" .. dir)
+  return wait(10000, function() return vim.uv.fs_stat(p) ~= nil end)
+end
+local function stop_lsp()
+  for _, c in ipairs(vim.lsp.get_clients()) do c:stop(true) end
+  wait(3000, function() return #vim.lsp.get_clients() == 0 end)
+end
+
+local T = {}
+function T.cpp()
+  jump({ label = "C++ 別ファイルの実装へ", dir = "cpp", file = "src/main.cpp", at = "total_area(a", word = "total_area", lsp = "clangd", to = "cpp/src/shape.cpp:5", via = "LSP" })
+  jump({ label = "C++ #include 先へ", dir = "cpp", file = "src/main.cpp", at = "shape.hpp", word = "shape", lsp = "clangd", to = "cpp/include/shape.hpp:1", via = "LSP" })
+  jump({ label = "C++ ヘッダ⇔ソース (<leader>h)", dir = "cpp", file = "src/shape.cpp", at = "namespace geo {", word = "geo", lsp = "clangd", keys = "\\h", to = "cpp/include/shape.hpp:1" })
+end
+function T.cnodb()
+  jump({ label = "C ビルド情報なしでも実装(.c)へ", dir = "cnodb", file = "src/app.c", at = "uart_send(0", word = "uart_send", lsp = "clangd", to = "cnodb/src/drv_uart.c:4", via = "ctags" })
+  jump({ label = "C #include 漏れでも実装(.c)へ", dir = "cnodb", file = "src/legacy.c", at = "uart_send(1", word = "uart_send", lsp = "clangd", to = "cnodb/src/drv_uart.c:4" })
+  stop_lsp()
+  vim.lsp.enable("clangd", false)
+  jump({ label = "C LSPなしでも実装(.c)へ", dir = "cnodb", file = "src/app.c", at = "uart_send(0", word = "uart_send", to = "cnodb/src/drv_uart.c:4", via = "ctags" })
+  vim.lsp.enable("clangd", true)
+end
+function T.py()
+  jump({ label = "Python クラス定義へ", dir = "py", file = "main.py", at = "Greeter(", word = "Greeter", lsp = "basedpyright", to = "py/pkg/util.py:1", via = "LSP" })
+  jump({ label = "Python メソッド定義へ", dir = "py", file = "main.py", at = "g.greet", word = "greet", lsp = "basedpyright", to = "py/pkg/util.py:5", via = "LSP" })
+end
+function T.rs()
+  jump({ label = "Rust メソッド定義へ", dir = "rs", file = "src/main.rs", at = "c.bump", word = "bump", lsp = "rust-analyzer", to = "rs/src/util.rs:8", via = "LSP" })
+end
+function T.rb()
+  jump({ label = "Ruby クラス定義へ", dir = "rb", file = "main.rb", at = "Greeter.new", word = "Greeter", lsp = "ruby_lsp", to = "rb/lib/greeter.rb:1", via = "LSP" })
+  jump({ label = "Ruby メソッド定義へ", dir = "rb", file = "main.rb", at = "g.greet", word = "greet", lsp = "ruby_lsp", to = "rb/lib/greeter.rb:6", via = "LSP" })
+end
+function T.lua()
+  jump({ label = "Lua 関数定義へ", dir = "lua", file = "main.lua", at = "util.double", word = "double", lsp = "lua_ls", to = "lua/util.lua:2", via = "LSP" })
+end
+function T.doc()
+  jump({ label = "AsciiDoc include:: 先へ", dir = "doc", file = "index.adoc", at = "design.adoc", word = "design", to = "doc/chapters/design.adoc:1" })
+  jump({ label = "AsciiDoc <<id>>（別ファイル）へ", dir = "doc", file = "index.adoc", at = "sec-design", word = "sec", to = "doc/chapters/design.adoc:1" })
+  jump({ label = "AsciiDoc xref:file#id へ", dir = "doc", file = "index.adoc", at = "api.adoc#api-list", word = "api", to = "doc/chapters/api.adoc:5" })
+  jump({ label = "AsciiDoc 見出しの自動ID へ", dir = "doc", file = "index.adoc", at = "_全体_構成", word = "_", to = "doc/index.adoc:11" })
+  jump({ label = "Markdown リンク先の見出しへ", dir = "doc", file = "guide.md", at = "setup.md#", word = "setup", lsp = "marksman", to = "doc/setup.md:3", via = "LSP" })
+  for _, f in ipairs({ "index.adoc", "guide.md" }) do
+    vim.cmd("silent! %bwipeout!")
+    vim.cmd.edit(W .. "/doc/" .. f)
+    if f == "guide.md" then vim.api.nvim_buf_set_lines(0, -1, -1, false, { "", "これは弱い表現かもしれないと思います" }) end
+    wait(10000, function() return #vim.lsp.get_clients({ bufnr = 0, name = "efm" }) > 0 end)
+    vim.cmd("silent write")
+    local d
+    wait(20000, function()
+      d = vim.tbl_filter(function(x) return x.source == "textlint" end, vim.diagnostic.get(0))
+      return #d > 0
+    end)
+    report(#d > 0, "textlint の指摘 (" .. f .. ")", d[1] and ("%d件: %s"):format(#d, vim.split(d[1].message, "\n")[1]) or "なし")
+  end
+end
+function T.complete()
+  for _, t in ipairs({
+    { "cpp/src/main.cpp", "clangd", "  geo::tot", "total_area" },
+    { "py/main.py", "basedpyright", "g.gre", "greet" },
+    { "rs/src/util.rs", "rust-analyzer", "fn z(){ Counter::ne", "new" },
+    { "rb/main.rb", "ruby_lsp", "Greet", "Greeter" },
+    { "lua/main.lua", "lua_ls", "util.dou", "double" },
+  }) do
+    vim.cmd("silent! %bwipeout!")
+    vim.cmd.edit(W .. "/" .. t[1])
+    wait(60000, function()
+      local c = vim.lsp.get_clients({ bufnr = 0, name = t[2] })[1]
+      return c and c.initialized
+    end)
+    local cmp, hit = nil, nil
+    wait(40000, function()
+      vim.api.nvim_buf_set_lines(0, -1, -1, false, { t[3] })
+      vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(0), #t[3] })
+      if t[1]:match("main.cpp$") then -- 関数の中で補完する
+        vim.api.nvim_buf_set_lines(0, -2, -1, false, {})
+        vim.api.nvim_buf_set_lines(0, 3, 3, false, { t[3] })
+        vim.api.nvim_win_set_cursor(0, { 4, #t[3] })
+      end
+      local c = vim.lsp.get_clients({ bufnr = 0, name = t[2] })[1]
+      if not c then return false end
+      local p = vim.lsp.util.make_position_params(0, c.offset_encoding)
+      p.position.character = #t[3]
+      vim.wait(400)
+      local r = c:request_sync("textDocument/completion", p, 5000, 0)
+      for _, it in ipairs(r and r.result and (r.result.items or r.result) or {}) do
+        if (it.label .. (it.filterText or "")):find(t[4], 1, true) then hit = it.label end
+      end
+      return hit ~= nil
+    end)
+    report(hit ~= nil, "補完 " .. t[2], hit and vim.trim(hit) or "候補なし")
+  end
+  require("lazy").load({ plugins = { "nvim-cmp" } })
+  local names = vim.tbl_map(function(s) return s.name end, require("cmp").get_config().sources)
+  report(vim.tbl_contains(names, "nvim_lsp"), "nvim-cmp の候補元", table.concat(names, ", "))
+end
+
+local v = vim.version()
+say(("Neovim %d.%d.%d"):format(v.major, v.minor, v.patch))
+for _, name in ipairs({ "cpp", "cnodb", "py", "rs", "rb", "lua", "doc", "complete" }) do
+  if #only == 0 or vim.tbl_contains(only, name) then
+    say("[" .. name .. "]")
+    if name == "cnodb" then
+      vim.cmd.edit(W .. "/cnodb/src/app.c")
+      if not wait_tags("cnodb") then report(false, "ctags 自動生成", "") end
+    end
+    local ok, err = xpcall(T[name], debug.traceback)
+    if not ok then report(false, name, err) end
+  end
+end
+say(("結果: %d 件成功 / %d 件失敗"):format(pass, fail))
+stop_lsp()
+vim.cmd(fail == 0 and "qall!" or "cquit 1")

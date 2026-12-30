@@ -2,10 +2,22 @@
 -- disable mouse
 vim.opt.mouse = "" -- disable mouse
 
--- specify python under pyenv
-vim.g.python3_host_prog = "~/.pyenv/versions/3.14.2/bin/python"
--- specify ruby under rbenv
-vim.g.ruby_host_prog = "~/.rbenv/versions/3.4.7/bin/ruby"
+-- specify python under pyenv / ruby under rbenv
+-- 版は setup/versions.env で一元管理する（setup/install.sh が同じ版を導入する）
+do
+  local versions = {}
+  for line in io.lines(vim.fn.stdpath("config") .. "/setup/versions.env") do
+    local k, v = line:match("^([%w_]+)=(%S+)")
+    if k then versions[k] = v end
+  end
+  local function host_prog(var, root, version, exe)
+    local path = ("%s/versions/%s/bin/%s"):format(root, version, exe)
+    if vim.uv.fs_stat(path) then vim.g[var] = path end
+  end
+  host_prog("python3_host_prog", vim.env.PYENV_ROOT or vim.fn.expand("~/.pyenv"), versions.PYTHON_VERSION, "python")
+  -- ruby 本体ではなく neovim-ruby-host を指定する（:help g:ruby_host_prog）
+  host_prog("ruby_host_prog", vim.env.RBENV_ROOT or vim.fn.expand("~/.rbenv"), versions.RUBY_VERSION, "neovim-ruby-host")
+end
 -- disable perl provider
 vim.g.loaded_perl_provider = 0
 
@@ -22,16 +34,27 @@ vim.g.loaded_netrwPlugin = 1
 -- optionally enable 24-bit colour
 vim.opt.termguicolors = true
 
----- copilotchat.lua: avoid conflict <Tab>
-vim.g.copilot_no_tab_map = true
-
 ---- <leader>キーはデフォルトのバックスラッシュのまま使用する
 vim.g.mapleader = "\\"
+
+---- 文字コード: 古い C/C++ ソースの日本語コメント（Shift_JIS / EUC-JP）を文字化けさせない
+vim.opt.fileencodings = { "ucs-bom", "utf-8", "cp932", "euc-jp", "latin1" }
+
+---- 社内プロキシ環境で localhost 宛（AsciiDoc プレビュー等）がプロキシに送られるのを防ぐ
+for _, name in ipairs({ "no_proxy", "NO_PROXY" }) do
+  local cur = vim.env[name] or ""
+  for _, host in ipairs({ "127.0.0.1", "localhost" }) do
+    if not ("," .. cur .. ","):find("," .. host .. ",", 1, true) then
+      cur = cur == "" and host or (host .. "," .. cur)
+    end
+  end
+  vim.env[name] = cur
+end
 
 ---- clipboard sharing between wsl2 and windows
 vim.opt.clipboard = "unnamedplus"
 --vim.opt.clipboard = "unnamed"
-if vim.fn.has("wsl") == 1 then
+if vim.fn.has("wsl") == 1 and vim.fn.executable("win32yank.exe") == 1 then
   vim.g.clipboard = {
     name = "win32yank-wsl",
     copy = {
@@ -54,23 +77,5 @@ vim.api.nvim_create_autocmd("DiagnosticChanged", {
   desc = "診断更新時にLocationListも自動更新",
 })
 
----- rustaceanvim.lua
---vim.g.rustaceanvim = {
---  server = {
---    on_attach = function(client, bufnr)
---      vim.keymap.set('n', '<leader>a', function()
---        vim.cmd.RustLsp('codeAction') -- rust-analyzerのグルーピング対応
---      end, { silent = true, buffer = bufnr })
---      vim.keymap.set('n', 'K', function()
---        vim.cmd.RustLsp({ 'hover', 'actions' })
---      end, { silent = true, buffer = bufnr })
---    end,
---    default_settings = {
---      ['rust-analyzer'] = {
---        cargo = { allFeatures = true },
---        checkOnSave = true,
---        check = { command = 'clippy' }, -- 保存時にclippyを回したい場合
---      },
---    },
---  },
---}
+---- PuTTY で起動時に "+q4D73" と表示されるのを防ぐ（OSC 52 対応の問い合わせを止める）
+vim.g.termfeatures = { osc52 = false }

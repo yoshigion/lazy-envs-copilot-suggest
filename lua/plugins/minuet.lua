@@ -1,16 +1,16 @@
 -- lua/plugins/minuet.lua
+-- Claude による補完。<C-j> で手動起動する（キーは cmp.lua）。
 return {
   "milanglacier/minuet-ai.nvim",
   config = function()
     require("minuet").setup({
       provider = "claude",
+      cmp = { enable_auto_complete = false }, -- 手動起動だけにする
       provider_options = {
         claude = {
-          model = "claude-sonnet-4-20250514",
-          system = require("minuet.config").default_system,
-          few_shots = require("minuet.config").default_few_shots,
-          stream = true,
-          optional = {},
+          model = "claude-haiku-5-5",
+          -- 思考が max_tokens を使い切り、候補が出なくなるのを防ぐ
+          optional = { thinking = { type = "disabled" } },
         },
       },
     })

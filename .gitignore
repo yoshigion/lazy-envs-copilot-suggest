@@ -1,4 +1,4 @@
-lazy-lock.json
+# lazy-lock.json は無視しない（2台でプラグインの版を揃えるため commit する）
 
 # Compiled Lua sources
 luac.out

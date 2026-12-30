@@ -7,30 +7,42 @@ return {
   config = function()
     local null_ls = require("null-ls")
 
+    -- 実行ファイルがあるツールだけ登録する（ないものを登録すると、開くたびにエラーが出る）
+    local function if_installed(cmd)
+      return function() return vim.fn.executable(cmd) == 1 end
+    end
+
     null_ls.setup({
       sources = {
         -- Formatting
         null_ls.builtins.formatting.stylua.with({
+          condition = if_installed("stylua"),
           filetypes = { "lua" },
         }),
         null_ls.builtins.formatting.shfmt.with({
+          condition = if_installed("shfmt"),
           filetypes = { "sh" },
         }),
         null_ls.builtins.formatting.prettierd.with({
+          condition = if_installed("prettierd"),
           filetypes = { "javascript", "typescript", "json", "markdown" },
         }),
         null_ls.builtins.formatting.black.with({
+          condition = if_installed("black"),
           filetypes = { "python" },
         }),
 
         -- Diagnostics(Linter)
         null_ls.builtins.diagnostics.selene.with({
+          condition = if_installed("selene"),
           filetypes = { "lua", "luau" },
         }),
         null_ls.builtins.diagnostics.dotenv_linter.with({
+          condition = if_installed("dotenv-linter"),
           filetypes = { "sh" },
         }),
         null_ls.builtins.diagnostics.vale.with({
+          condition = if_installed("vale"),
           filetypes = { "markdown", "tex", "asciidoc" },
         }),
       },
