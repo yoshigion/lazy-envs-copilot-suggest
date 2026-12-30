@@ -12,7 +12,7 @@ function M.root(bufnr)
   if vim.bo[bufnr].buftype ~= "" then return nil end
   local name = vim.api.nvim_buf_get_name(bufnr)
   if name == "" then return nil end
-  local root = vim.fs.root(bufnr, { ".git", ".hg", "compile_commands.json", "Cargo.toml", "pyproject.toml", "Gemfile" })
+  local root = vim.fs.root(bufnr, { { ".git", ".hg", "compile_commands.json" }, "Cargo.toml", "pyproject.toml", "Gemfile" })
   -- $HOME 自体を git 管理している場合に、ホーム全体を索引しない
   if not root or vim.fs.normalize(root) == vim.fs.normalize(vim.env.HOME or "~") then return nil end
   return vim.fs.normalize(root)
