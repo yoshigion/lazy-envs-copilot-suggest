@@ -1,30 +1,10 @@
 -- lua/plugins/lsp.lua
--- Mason + 分割読み込み
+-- 言語サーバーの設定は lsp/*.lua、有効化は lua/configs/lsp.lua。
+-- サーバー本体は Mason ではなく setup/install.sh で PATH 上に置く
+-- （Claude Code からも同じサーバーを使うため）。
 return {
-  "williamboman/mason.nvim",
-  event = { "BufReadPre", "BufNewFile" },
-  dependencies = {
-    "williamboman/mason-lspconfig.nvim",
-  },
-  config = function()
-    require("mason").setup()
-    require("mason-lspconfig").setup({
-      ensure_installed = {
-        "lua_ls",
-        "efm",
-        --"pyright",  -- Python
-        --"tsserver", -- TypeScript/JavaScript
-        --"bashls",   -- Bash
-        --"marksman", -- Markdown
-      },
-      automatic_installation = true,
-    })
-
-    -- lsp/*.lua (Neovim 0.11+ ネイティブ形式) を読み込んで有効化
-    vim.lsp.enable({ "lua_ls", "efm" })
-    --vim.lsp.enable("pyright")
-    --vim.lsp.enable("tsserver")
-    --vim.lsp.enable("bashls")
-    --vim.lsp.enable("marksman")
-  end,
+  -- Neovim の設定を書くときに vim.* API の補完とジャンプを使えるようにする
+  "folke/lazydev.nvim",
+  ft = "lua",
+  opts = { library = { { path = "${3rd}/luv/library", words = { "vim%.uv" } } } },
 }

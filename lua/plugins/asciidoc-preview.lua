@@ -37,7 +37,8 @@ return {
       use_asciidoctor_configs = false, ---@type boolean
     },
   },
-  config = function()
+  config = function(_, opts)
+    require("asciidoc-preview").setup(opts) -- これがないと上の opts は反映されない
     vim.keymap.set("n", "<leader>ap", ":AsciiDocPreview<CR>", { noremap = true, silent = true })
   end,
 }

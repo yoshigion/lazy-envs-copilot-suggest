@@ -1,7 +1,6 @@
 -- lua/plugins/codecompanion.lua
 return {
   "olimorris/codecompanion.nvim",
-  -- version = "v18.0.0",  -- v19に更新 (mcphub連携は一時無効化)
   dependencies = {
     { "nvim-lua/plenary.nvim" },
     { "nvim-treesitter/nvim-treesitter" },
@@ -21,16 +20,15 @@ return {
         },
       },
       interactions = {
+        -- モデルを固定する場合は adapter = { name = "anthropic", model = "..." } と書く。
+        -- （adapter と並べて model を書いても使われない）
         chat = {
           adapter = "anthropic",
-          model = "claude-sonnet-4-20250514",
         },
         inline = {
           adapter = "anthropic",
         },
       },
-      -- mcphub連携は無効化
-      -- extensions = { ... }
     })
   end,
 }
