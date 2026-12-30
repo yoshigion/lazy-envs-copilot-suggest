@@ -93,6 +93,43 @@ bear -- make                                        # Make の場合（make clea
 
 `/opt` 以下のクロスコンパイラ（`arm-none-eabi-gcc` など）は、include パスの問い合わせ先として登録済みです。別の場所にある場合は `lsp/clangd.lua` の `--query-driver` に追加します。
 
+#### Buildroot でビルドする TF-A の場合
+
+`qemu_aarch64_sbsa_defconfig` に `BR2_TARGET_ARM_TRUSTED_FIRMWARE_BL31=y` を加えた構成で、BL31 を中心に読むための手順です。フォルダ名の `v2.12` は、Buildroot でビルドする TF-A の版に合わせます。
+
+まず、ツールチェーンなどの依存パッケージを通常どおりビルドし、TF-A 本体のビルドだけを `bear` で記録します。最初から `bear -- make` を実行すると、TF-A 以外のビルドも記録され、途中のファイルが数百 MB を超えることがあります。
+
+```bash
+cd <Buildroot のフォルダ>
+make arm-trusted-firmware-configure     # 依存パッケージのビルドと TF-A の展開（初回は時間がかかる）
+bear --output output/build/arm-trusted-firmware-v2.12/compile_commands.json -- make arm-trusted-firmware-build
+```
+
+TF-A をビルド済みのときや、設定を変えて作り直すときは、先に `make arm-trusted-firmware-dirclean` を実行します。`bear` は、実際にコンパイルしたファイルしか記録しないためです。このコマンドは TF-A のフォルダごと削除するので、その中で編集した内容も消えます。
+
+次に、BL31 の設定が先頭に来るように並べ替えます。BL1・BL2・BL31 で共用するファイルは設定ごとに記録され、clangd はそのうち先頭のものを使います。並べ替えないと、共用のファイルが BL1 などの設定で解析されることがあります。
+
+```bash
+cd output/build/arm-trusted-firmware-v2.12
+python3 - <<'EOF'
+import json
+p = "compile_commands.json"
+d = json.load(open(p))
+d.sort(key=lambda e: "-DIMAGE_BL31" not in e["arguments"])
+json.dump(d, open(p, "w"), indent=1)
+EOF
+```
+
+最後に、TF-A のフォルダで Neovim を起動します。`:JumpInfo` の「ビルド情報」が `○` なら準備は完了です。
+
+```bash
+nvim bl31/bl31_main.c
+```
+
+Buildroot のフォルダで起動すると、`output/` が `.gitignore` の対象なので、`<leader>fg` と `<leader>fw` で TF-A のファイルが見つかりません。
+
+アセンブラ（`.S`）で書かれた関数は、`gd` ではヘッダの宣言までしか移動できません。関数名の上で `<leader>fw` を押すか、`<leader>fg` の入力欄に関数名を入れて、`func 関数名` の行を探します。`<leader>fw` で機種ごとの同名の関数が並ぶときは、続けて `qemu` と入力して絞り込みます。たとえば `plat_my_core_pos` の定義は、`plat/qemu/common/aarch64/plat_helpers.S` にあります。
+
 ## 検索
 
 `<leader>ff` ファイル、`fg` 全文、`fw` カーソル下の単語、`fb` 開いているファイル、`fr` 直前の検索の再表示、`fk` キー割り当て。
