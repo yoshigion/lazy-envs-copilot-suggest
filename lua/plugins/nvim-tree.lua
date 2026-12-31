@@ -14,6 +14,7 @@ local function my_nvim_tree_on_attach(bufnr)
   vim.keymap.set("n", "<C-t>", api.tree.change_root_to_parent, opts("Up"))
   vim.keymap.set("n", "?", api.tree.toggle_help, opts("Help"))
   vim.keymap.set("n", "<C-e>", api.tree.close, opts("Close"))
+  vim.keymap.set("n", "<leader>av", require("configs.agent").send_tree_node, opts("[Copilot] ファイルを渡す"))
 end
 
 -- setup body

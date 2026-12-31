@@ -4,7 +4,7 @@
 #   setup/install.sh --only a,b      指定した手順だけ実行
 #   setup/install.sh --skip a,b      指定した手順を飛ばす
 #   setup/install.sh --check         導入状況の確認だけ
-# 手順: apt nvim ctags clangd lua docs node python rust ruby claude config plugins
+# 手順: apt nvim ctags clangd lua docs node python rust ruby copilot config plugins
 # 前提: Ruby は rbenv、Node.js は nvm、Python は pyenv で管理し、Neovim は /opt/neovim に置く。
 #       rbenv / nvm / pyenv 本体の導入手順は setup/README.md を参照。
 # 何度実行しても安全。導入済みで版が合っているものは飛ばす。
@@ -20,7 +20,7 @@ OPT="$HOME/.local/opt/devenv"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
 NVIM_ROOT=/opt/neovim
 NVIM_DIR="$NVIM_ROOT/nvim-linux-x86_64"
-ALL_STEPS=(apt nvim ctags clangd lua docs node python rust ruby claude config plugins)
+ALL_STEPS=(apt nvim ctags clangd lua docs node python rust ruby copilot config plugins)
 PATH_ORIG="$PATH"
 export PATH="$NVIM_DIR/bin:$BIN:$HOME/.cargo/bin:$PATH"
 
@@ -98,7 +98,8 @@ ruby_ready()   { have rbenv && [ -x "$(rbenv root)/versions/$RUBY_VERSION/bin/ru
 python_ready() { have pyenv && [ -x "$(pyenv root)/versions/$PYTHON_VERSION/bin/python" ]; }
 
 do_apt() {
-  local pkgs=(build-essential git curl unzip xz-utils ripgrep cmake bear tmux pkg-config)
+  local pkgs=(build-essential git curl unzip xz-utils ripgrep cmake bear tmux pkg-config
+    sqlite3) # sqlite3 は、CodeCompanion が Copilot のサインイン情報を読むのに使う
   if ! is_wsl; then pkgs+=(wl-clipboard xclip); fi # WSL2 は win32yank.exe を使う
   # Ruby / Python をこれからビルドする場合だけ、必要なライブラリを加える
   if ! python_ready; then
@@ -231,8 +232,7 @@ do_node() {
   [ -d "$root/textlint" ] || pkgs+=("textlint@$TEXTLINT_VERSION")
   [ -d "$root/textlint-plugin-asciidoctor" ] || pkgs+=("textlint-plugin-asciidoctor@$TEXTLINT_ASCIIDOCTOR_VERSION")
   [ -d "$root/textlint-rule-preset-ja-technical-writing" ] || pkgs+=("textlint-rule-preset-ja-technical-writing@$TEXTLINT_JA_VERSION")
-  [ -d "$root/pyright" ] || pkgs+=(pyright) # Claude Code の Python プラグインが使う
-  have deno || pkgs+=(deno)                 # denops.vim / vim-shareedit が使う
+  have deno || pkgs+=(deno) # denops.vim / vim-shareedit が使う
   if [ ${#pkgs[@]} -gt 0 ]; then npm install -g --loglevel=error --no-fund --no-audit "${pkgs[@]}"; fi
   ok "node $(node -v) / textlint $(textlint --version)"
 }
@@ -300,24 +300,48 @@ do_ruby() {
   rbenv rehash
 }
 
-do_claude() {
-  if ! have claude; then
-    fetch https://claude.ai/install.sh "$TMP/claude.sh"
-    bash "$TMP/claude.sh" >/dev/null
-  fi
-  ok "Claude Code $(claude --version)"
-  # Claude Code にも同じ LSP を使わせる（編集直後の型エラー検知・シンボル検索）
-  local market=claude-plugins-official p installed
-  if [[ "$(claude plugin marketplace list 2>/dev/null || true)" != *"$market"* ]]; then
-    claude plugin marketplace add "anthropics/$market" >/dev/null 2>&1 || { warn "Claude Code のプラグイン一覧を取得できません"; return 0; }
-  fi
-  installed="$(claude plugin list 2>/dev/null || true)"
-  for p in clangd-lsp pyright-lsp rust-analyzer-lsp ruby-lsp lua-lsp; do
-    if ! grep -q "$p@$market" <<<"$installed"; then
-      claude plugin install "$p@$market" >/dev/null 2>&1 || warn "Claude Code プラグイン $p を導入できませんでした"
-    fi
-  done
-  ok "Claude Code 用 LSP プラグイン（C/C++, Python, Rust, Ruby, Lua）"
+# WSL2 では Windows 側の copilot も PATH に見えるため、Linux 側のものだけを数える
+have_copilot() { [[ "$(command -v copilot || true)" == /* && "$(command -v copilot)" != /mnt/* ]]; }
+# Copilot の接続先。会社の GitHub（<会社名>.ghe.com）を使うときは COPILOT_GH_HOST で指定する
+copilot_host() {
+  local h="${COPILOT_GH_HOST:-${GH_HOST:-}}"
+  h="${h,,}"; h="${h#http*://}"; h="${h%/}"
+  if [[ "$h" =~ ^[a-z0-9-]+\.ghe\.com$ ]]; then echo "$h"; else echo github.com; fi
+}
+# 補完とチャットのサインイン（:Copilot auth）が済んでいるか
+copilot_signed_in() {
+  local d="$CONF/github-copilot" h
+  h="$(copilot_host)"
+  if [ "$h" = github.com ] && { [ -s "$d/apps.json" ] || [ -s "$d/hosts.json" ]; }; then return 0; fi
+  [ -s "$d/auth.db" ] && [ "$(sqlite3 "$d/auth.db" "SELECT count(*) FROM oauth_tokens WHERE auth_authority = '$h'" 2>/dev/null || echo 0)" -gt 0 ]
+}
+
+do_copilot() {
+  load_nvm || die "Copilot CLI の導入には nvm の Node.js が必要です（先に --only node）"
+  nvm_run nvm use default >/dev/null
+  # 版は固定しない（Copilot CLI は自動で更新される）
+  if ! have_copilot; then npm install -g --loglevel=error --no-fund --no-audit @github/copilot; hash -r; fi
+  ok "$(copilot --version | head -1)"
+  # Copilot CLI にも同じ言語サーバーを使わせる。既にある設定は変えず、足りないものだけ加える
+  local dst="${COPILOT_HOME:-$HOME/.copilot}/lsp-config.json" added
+  added="$(node - "$HERE/copilot-lsp.json" "$dst" <<'JS'
+const fs = require("fs"), path = require("path");
+const [src, dst] = process.argv.slice(2);
+const want = JSON.parse(fs.readFileSync(src, "utf8")).lspServers;
+const conf = fs.existsSync(dst) ? JSON.parse(fs.readFileSync(dst, "utf8")) : {};
+conf.lspServers = conf.lspServers || {};
+const used = new Set(Object.values(conf.lspServers).flatMap((s) => Object.keys(s.fileExtensions || {})));
+const added = Object.keys(want).filter(
+  (n) => !conf.lspServers[n] && !Object.keys(want[n].fileExtensions).some((e) => used.has(e)));
+for (const n of added) conf.lspServers[n] = want[n];
+if (added.length) {
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  fs.writeFileSync(dst, JSON.stringify(conf, null, 2) + "\n");
+}
+process.stdout.write(added.join(", "));
+JS
+)" || { warn "$dst を読めないため、言語サーバーを登録できませんでした"; return 0; }
+  ok "Copilot CLI 用の言語サーバー（${added:-登録済み}）"
 }
 
 do_config() {
@@ -347,6 +371,10 @@ do_plugins() {
   n="$(nvim --headless '+lua local n=0; for _,p in ipairs(require("lazy").plugins()) do if not p._.installed then n=n+1 end end; io.stdout:write("MISSING="..n.."\n")' +qa 2>/dev/null | grep -o 'MISSING=[0-9]*' || true)"
   if [ "$n" != "MISSING=0" ]; then tail -20 "$log"; die "プラグインの取得に失敗しました（${n:-起動エラー}）"; fi
   ok "プラグイン（版は lazy-lock.json のとおり）"
+  # Copilot の言語サーバーを先に取得しておく（初回の補完を待たせず、社内プロキシの問題にもここで気づける）
+  n="$(timeout 300 nvim --headless '+lua require("lazy").load({ plugins = { "copilot.lua" } }); local e, done; require("copilot.lsp.installer").ensure("binary", function(err) e, done = err, true end); vim.wait(280000, function() return done end, 100); io.stdout:write("LS=" .. ((done and not e) and "ok" or "ng:" .. tostring(e)) .. "\n")' +qa 2>/dev/null | grep -o 'LS=.*' || true)"
+  if [ "$n" = "LS=ok" ]; then ok "Copilot の言語サーバー"; else warn "Copilot の言語サーバーを取得できませんでした（${n:-応答なし}）。https_proxy の設定を確認してください"; fi
+  copilot_signed_in || warn "Copilot（$(copilot_host)）にサインインしていません。nvim で :Copilot auth を実行してください（Copilot CLI は別に copilot login）"
 }
 
 do_check() {
@@ -355,7 +383,7 @@ do_check() {
   load_pyenv || true
   step "導入状況（$(is_wsl && echo WSL2 || echo Ubuntu)）"
   local c path
-  for c in nvim ctags clangd lua-language-server marksman efm-langserver textlint basedpyright-langserver ruff rust-analyzer ruby-lsp rg claude node deno tmux bear; do
+  for c in nvim ctags clangd lua-language-server marksman efm-langserver textlint basedpyright-langserver ruff rust-analyzer ruby-lsp rg node deno tmux bear sqlite3; do
     if path="$(command -v "$c")"; then ok "$(printf '%-26s %s' "$c" "$path")"; else warn "$(printf '%-26s 見つかりません' "$c")"; fi
   done
   local got
@@ -366,6 +394,8 @@ do_check() {
     IFS=: read -r c path got <<<"$c"
     if [ "$got" = "$path" ]; then ok "$c $got"; else warn "$c は ${got:-なし}、versions.env は $path"; fi
   done
+  if have_copilot; then ok "$(printf '%-26s %s' copilot "$(command -v copilot)")"; else warn "copilot（Copilot CLI）が見つかりません。エージェントは CodeCompanion の内蔵ツールで動きます"; fi
+  if copilot_signed_in; then ok "Copilot（$(copilot_host)）にサインイン済み（補完・チャット）"; else warn "Copilot（$(copilot_host)）にサインインしていません。nvim で :Copilot auth を実行してください"; fi
   if is_wsl && ! have win32yank.exe; then warn "win32yank.exe が見つかりません（Windows とのクリップボード共有に必要）"; fi
   if have ctags && [[ "$(ctags --version)" != *Universal* ]]; then warn "ctags が Universal Ctags ではありません"; fi
   case "$REPO" in /mnt/*) warn "リポジトリが Windows 側（$REPO）にあります。~/ 以下に置くと大幅に速くなります" ;; esac

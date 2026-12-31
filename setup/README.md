@@ -1,6 +1,6 @@
 # 開発環境のセットアップと使い方
 
-C/C++・Python・Rust・Ruby・Lua の開発とコードリーディング、AsciiDoc・Markdown の文書作成、Claude Code の利用を、WSL2 と Ubuntu PC で同じ設定にするための手順です。
+C/C++・Python・Rust・Ruby・Lua の開発とコードリーディング、AsciiDoc・Markdown の文書作成、GitHub Copilot の利用を、WSL2 と Ubuntu PC で同じ設定にするための手順です。
 
 ## 前提
 
@@ -17,10 +17,53 @@ C/C++・Python・Rust・Ruby・Lua の開発とコードリーディング、Asc
 ```bash
 cd ~/.config/nvim
 setup/install.sh          # apt と /opt/neovim の更新では sudo を使う
-test/run.sh               # 5言語のジャンプ・補完と、文書の校正を自動で確認
+test/run.sh               # 5言語のジャンプ・補完、文書の校正、Copilot の接続を自動で確認
 ```
 
 `install.sh` は何度実行しても安全です。一部だけ実行するときは `setup/install.sh --only clangd,ctags` のように指定します。
+
+### Copilot へのサインイン
+
+会社の GitHub が `<会社名>.ghe.com` の場合は、先に接続先を `~/.bashrc` に書き、端末を開き直します。github.com のアカウントで使う場合は、何も設定しません。
+
+```bash
+export COPILOT_GH_HOST=<会社名>.ghe.com
+```
+
+補完、チャット、エージェントのすべてがこの設定に従います。このリポジトリは公開されているため、会社名は設定ファイルに書かず、環境変数で渡します。
+
+サインインは、端末ごとに1回ずつ、2か所で行います。どちらも、画面の案内に従ってブラウザーで承認します。
+
+| 対象 | 操作 |
+|---|---|
+| 補完・チャット・インライン編集 | nvim で `:Copilot auth` |
+| エージェント（Copilot CLI） | 端末で `copilot login`。ブラウザーが開かないときは `copilot login --device-code` |
+
+WSL2 には認証情報の保管庫が無いことが多く、`copilot login` が「平文のファイルに保存してよいか」を確認してきます。保存先は `~/.copilot/` です。
+
+サインインの後で `test/run.sh ai` を実行すると、接続先と、補完の候補が実際に返るか、チャットの認証が通るかを確認できます。
+
+### 社内ネットワークで使う場合
+
+プロキシを経由する環境では、`~/.bashrc` に次を設定してから `install.sh` を実行します。Neovim のプラグイン、Copilot の言語サーバー、Copilot CLI は、いずれもこの設定に従います。
+
+```bash
+export https_proxy=http://<プロキシ>:<ポート> HTTPS_PROXY=http://<プロキシ>:<ポート>
+export no_proxy=localhost,127.0.0.1 NO_PROXY=localhost,127.0.0.1
+```
+
+`apt` のプロキシは、`/etc/apt/apt.conf.d/` で別に設定します。
+
+プロキシが HTTPS の中身を検査する環境では、会社の認証局の証明書も必要です。
+
+```bash
+sudo cp <会社の証明書>.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates
+export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt   # ~/.bashrc にも追加する
+```
+
+Copilot の通信先は、GitHub の [Copilot allowlist reference](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference) にまとまっています。`<会社名>.ghe.com` を使う場合は、`<会社名>.ghe.com` と `*.<会社名>.ghe.com` への通信が必要です。このほか、導入時は `github.com`、`registry.npmjs.org`、`pypi.org`、`rubygems.org`、`static.rust-lang.org` などからダウンロードします。
+
+社内のプロキシのアドレスなども、commit せずに `~/.bashrc` に書いてください。
 
 ### 2台目（Ubuntu PC）
 
@@ -87,8 +130,10 @@ C/C++ では、ビルド情報が無いと clangd はヘッダの宣言までし
 参照の一覧、呼び出し階層、マクロの解釈を正確にするには、`compile_commands.json` が必要です。
 
 ```bash
-cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON   # CMake の場合
-bear -- make                                        # Make の場合（make clean の後に実行する）
+# CMake の場合
+(mkdir -p build && cd build && cmake .. -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
+# Make の場合（make clean の後に実行する）
+bear -- make
 ```
 
 `/opt` 以下のクロスコンパイラ（`arm-none-eabi-gcc` など）は、include パスの問い合わせ先として登録済みです。別の場所にある場合は `lsp/clangd.lua` の `--query-driver` に追加します。
@@ -142,34 +187,59 @@ Buildroot のフォルダで起動すると、`output/` が `.gitignore` の対�
 
 ## AI（`<leader>a`）
 
+すべて GitHub Copilot を使います。
+
 | キー | 動作 |
 |---|---|
-| `<leader>aa` / `at` / `ai` / `as` | CodeCompanion: チャット / 開閉 / インライン編集 / 選択範囲をチャットへ |
-| `<leader>ac` / `af` | Claude Code: 開閉 / フォーカス |
-| `<leader>av`（選択中） / `ab` | Claude Code: 選択範囲を渡す / このファイルを渡す |
-| `<leader>ay` / `an` | Claude Code: 変更案を採用 / 却下 |
-| `<leader>aC` / `ar` | Claude Code: 直前の会話を継続 / 過去の会話を選ぶ |
-| `<C-j>`（挿入モード） | Claude による補完（手動起動。API の従量課金） |
+| `<C-j>`（挿入モード） | 補完の候補（薄い文字）を採用。出ていなければ呼び出す |
+| `<C-l>` / `<M-]>` / `<M-[>` / `<C-]>`（挿入モード） | 候補を1行だけ採用 / 次の候補 / 前の候補 / 消す |
+| `<leader>aa` / `at` / `ai` / `as` | CodeCompanion: 新しいチャット / 直前の画面の開閉 / インライン編集 / 選択範囲をチャットへ |
+| `<leader>ac` / `af` | エージェント: 開閉 / フォーカス |
+| `<leader>av`（選択中） / `ab` | エージェント: 選択範囲を渡す / このファイルを渡す（NvimTree では `av` でファイルを渡す） |
+| `<leader>ay` / `an` | 変更案を採用 / 却下（エージェントとインライン編集で共通）。編集画面からも使えるが、採用は先にエージェントの画面へ移るので、確認してもう一度押す |
+| `<leader>aC` / `ar` | エージェント: 直前の会話を継続 / 過去の会話を選ぶ |
+| `<leader>ad` | エージェントが行った変更をまとめて確認。`ga` で採用、`gr` で元に戻す |
+| `<leader>al` | Copilot CLI を端末の画面のまま開閉 |
 
-変更案は左右の差分で表示されます。右側をその場で手直ししてから `<leader>ay` で採用すると、手直しした内容が保存されます。
+補完の候補は、入力の手を止めると自動で出ます。補完メニューが開いている間は隠れるので、見たいときは `<C-j>` を押します。`.env` や秘密鍵のファイルでは、補完は動きません。
 
-Claude Code の画面から編集画面へ戻るには、`<Esc>` を素早く2回押してから `<C-w>h` を押します。
+エージェントの画面では、挿入モードで依頼を書いて `<C-s>` で送ります。変更案は差分の画面で開き、採用するまでファイルは変わりません。差分の画面では手直しできないため、採用してから直すか、却下して依頼し直します。
 
-tmux の別ペインで動かす場合は、同じプロジェクトで `claude` を起動し、`/ide` を実行すると Neovim に接続されます。複数の作業を並行して任せるときは、作業ごとに git worktree を分けます。
+チャットやエージェントの画面では、`ga` でモデルを、`gty` で承認の方法を変えられます。
+
+`<leader>al` の画面から編集画面へ戻るには、`<C-\><C-n>` を押してから `<C-w>h` を押します。この画面での変更案は、Copilot CLI の中で確認して承認します。
+
+複数の作業を並行して任せるときは、tmux の別ペインで `copilot` を起動し、`/new worktree` を実行します。作業ごとに git worktree が分かれます。
+
+MCP サーバーは Copilot CLI に直接登録します。
 
 ```bash
-claude -w parser-fix --tmux   # 専用の worktree と tmux セッションを作って開始
-claude agents                 # バックグラウンドの作業を一覧
+copilot mcp add <名前> -- <起動コマンド> <引数>
+copilot mcp list
 ```
 
-MCP サーバーは Claude Code に直接登録します。
+`install.sh` は、Neovim と同じ言語サーバーを Copilot CLI にも登録します（`~/.copilot/lsp-config.json`）。登録の状態は、Copilot CLI の中で `/lsp` を実行すると確認できます。
 
-```bash
-claude mcp add --scope user <名前> -- <起動コマンド> <引数>
-claude mcp list
-```
+### モデル
 
-`install.sh` は、Claude Code にも同じ言語サーバーをプラグインとして登録します。編集直後の型エラーの検知と、シンボル単位の検索に使われます。不要なら `setup/install.sh --skip claude` で飛ばせます。
+使えるモデルは、組織の設定で決まります。Copilot のモデルには、OpenAI のほかに Anthropic の Claude なども含まれます。社内の規程で使えるモデルが限られている場合は、次のように固定してください。
+
+| 対象 | 既定 | 固定する方法 |
+|---|---|---|
+| チャット・インライン編集 | auto（自動で選択） | `lua/plugins/codecompanion.lua` で `adapter = { name = "copilot", model = "<モデル名>" }` と書く |
+| エージェント（Copilot CLI） | Copilot CLI の設定 | `~/.bashrc` に `export COPILOT_MODEL=<モデル名>` と書く |
+
+モデル名は、チャットの画面で `ga` を押すか、Copilot CLI の中で `/model` を実行すると確認できます。
+
+### 料金
+
+補完は、有料プランでは回数の制限がなく、AI クレジットを消費しません。チャット、インライン編集、エージェントは AI クレジットを消費します。
+
+### Copilot CLI を使えない場合
+
+Copilot CLI は、組織の管理者が有効にしていないと使えません。その場合は `setup/install.sh --skip copilot` で導入してください。`copilot` コマンドが無いと、エージェントは CodeCompanion 内蔵のツールで動きます。`<leader>ac`・`af`・`av`・`ab`・`ay`・`an` の操作は同じです。`aC`・`ar`・`al` は使えません。
+
+Copilot CLI を導入した後で、内蔵のツールに切り替えるには、`npm uninstall -g @github/copilot` を実行します。
 
 ## うまく動かないとき
 
@@ -178,6 +248,12 @@ claude mcp list
 | ジャンプできない | `:JumpInfo`、`:checkhealth vim.lsp` |
 | Ruby で LSP が動かない | `Gemfile` があって `Gemfile.lock` が無いと ruby-lsp は起動しない。`bundle install` を実行する |
 | rbenv に Ruby の版を追加した | `setup/install.sh --only ruby`（gem は版ごとに入るため、全ての版に ruby-lsp を入れる） |
-| nvm の既定の版を変えた | `setup/install.sh --only node`（textlint などを入れ直す） |
+| nvm の既定の版を変えた | `setup/install.sh --only node,copilot`（textlint や Copilot CLI を入れ直す） |
 | Python のパッケージに飛べない | `:JumpInfo` の「Python」が、そのプロジェクトの環境か確認する。`.venv`、`.python-version` の順に使う |
+| Copilot の補完が出ない | `:Copilot status`。未サインインなら `:Copilot auth` |
+| 「〜.ghe.com のサインイン情報がありません」と出る | `:Copilot auth` を実行する。`COPILOT_GH_HOST` を設定する前のサインインは github.com のものなので、使われない |
+| 「does not appear to originate from GitHub」と出る | 社内のプロキシが応答を差し替えている可能性がある。管理者に、Copilot の通信先を検査の対象から外せるか相談する |
+| CodeCompanion を更新したら、ghe.com でチャットだけ動かない | `lua/configs/copilot_host.lua` を確認する（CodeCompanion は ghe.com に対応していないため、このファイルで接続先を変えている） |
+| チャットで「No token found」と出る | `:Copilot auth` を実行する。サインイン済みなら `sqlite3` の有無を確認する（サインイン情報の読み取りに使う） |
+| エージェントが応答しない | 端末で `copilot` を起動してエラーを確認する。未サインインなら `copilot login`。組織で許可されていない場合は「Copilot CLI を使えない場合」を参照 |
 | 導入漏れ・版のずれの確認 | `setup/install.sh --check` |

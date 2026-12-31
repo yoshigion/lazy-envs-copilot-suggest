@@ -1,9 +1,10 @@
-# neovim-lazy-envs
-Neovim Lazy setup environment files for myself with Claude / Claude Code
+# lazy-envs-copilot-suggest
+Neovim Lazy setup environment files for myself with GitHub Copilot
 
   Reference
-    claudecode.nvim:    https://github.com/coder/claudecode.nvim
+    copilot.lua:        https://github.com/zbirenbaum/copilot.lua
     codecompanion.nvim: https://github.com/olimorris/codecompanion.nvim
+    GitHub Copilot CLI: https://github.com/github/copilot-cli
 
 
 * Setup and usage (Japanese): [setup/README.md](setup/README.md)
@@ -37,8 +38,10 @@ Neovim Lazy setup environment files for myself with Claude / Claude Code
 ├── lua
 │   ├── configs-setup.lua
 │   ├── configs
+│   │   ├── agent.lua
 │   │   ├── asciidoc.lua
 │   │   ├── autocmds.lua
+│   │   ├── copilot_host.lua
 │   │   ├── jump.lua
 │   │   ├── keymaps.lua
 │   │   ├── lsp.lua
@@ -47,13 +50,12 @@ Neovim Lazy setup environment files for myself with Claude / Claude Code
 │   ├── plugins-setup.lua
 │   └── plugins
 │       ├── asciidoc-preview.lua
-│       ├── claudecode.lua
 │       ├── cmp.lua
 │       ├── codecompanion.lua
+│       ├── copilot.lua
 │       ├── denops.lua
 │       ├── lsp.lua
 │       ├── lualine.lua
-│       ├── minuet.lua
 │       ├── none-ls.lua
 │       ├── nvim-tree.lua
 │       ├── nvim-treesitter.lua
@@ -64,6 +66,7 @@ Neovim Lazy setup environment files for myself with Claude / Claude Code
 │       └── vim-shareedit.lua
 ├── setup
 │   ├── README.md
+│   ├── copilot-lsp.json
 │   ├── install.sh
 │   ├── textlintrc.json
 │   ├── tmux.conf

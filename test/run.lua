@@ -158,9 +158,55 @@ function T.complete()
   report(vim.tbl_contains(names, "nvim_lsp"), "nvim-cmp の候補元", table.concat(names, ", "))
 end
 
+function T.ai()
+  vim.cmd("silent! %bwipeout!")
+  vim.cmd.edit(W .. "/py/main.py")
+  require("lazy").load({ plugins = { "copilot.lua" } })
+  local client, started
+  started = wait(60000, function()
+    client = vim.lsp.get_clients({ bufnr = 0, name = "copilot" })[1]
+    return client ~= nil and require("copilot.client").initialized -- 接続先の設定を送り終えるまで待つ
+  end)
+  -- サインイン済みなら GitHub に問い合わせるため、社内のプロキシ経由などでは時間がかかることがある
+  local r = started and client:request_sync("checkStatus", vim.empty_dict(), 60000, 0) or nil
+  local status = vim.tbl_get(r or {}, "result", "status")
+  local signed_in = status == "OK"
+  local detail = not started and "起動しません（:checkhealth copilot で確認）"
+    or not r and "起動したが、60秒待っても応答なし（通信を確認して再実行）"
+    or signed_in and "サインイン済み"
+    or status == "NotSignedIn" and "未サインイン（:Copilot auth）"
+    or status or vim.tbl_get(r, "err", "message") or "不明な応答"
+  local host = require("configs.copilot_host").host() or "github.com"
+  report(status ~= nil, "Copilot の言語サーバー", host .. " " .. detail)
+  if signed_in then -- 実際に候補が返るかは、サインイン後だけ確かめられる
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "def fibonacci(n):", "    " })
+    vim.wo.virtualedit = "onemore" -- 挿入モードと同じく、カーソルを行末の先に置く
+    vim.api.nvim_win_set_cursor(0, { 2, 4 })
+    local text, reason
+    wait(30000, function()
+      vim.wait(300) -- 変更がサーバーに届くのを待つ
+      local done
+      require("copilot.api").get_completions(client, require("copilot.util").get_doc_params(), function(err, data)
+        text, done = vim.tbl_get(data or {}, "completions", 1, "displayText"), true
+        reason = type(err) == "table" and err.message or err
+      end)
+      vim.wait(10000, function() return done end, 50)
+      return text ~= nil
+    end)
+    report(text ~= nil, "Copilot の補完", text and vim.split(text, "\n")[1] or reason or "候補なし")
+    -- チャット用の認証だけを確かめる（モデルは呼ばないため、AI クレジットは消費しない）
+    local chat = require("codecompanion.adapters.http.copilot.token").fetch({ force = true })
+    report(chat.copilot_token ~= nil, "Copilot のチャット", vim.tbl_get(chat, "endpoints", "api") or "認証できません")
+  end
+  local cli = require("configs.agent").has_cli()
+  local name = cli and "copilot_acp" or "copilot"
+  local ok, adapter = pcall(function() return require("codecompanion.adapters").resolve(name) end)
+  report(ok and adapter ~= nil and adapter.name == name, "エージェント", cli and "Copilot CLI" or "CodeCompanion の内蔵ツール")
+end
+
 local v = vim.version()
 say(("Neovim %d.%d.%d"):format(v.major, v.minor, v.patch))
-for _, name in ipairs({ "cpp", "cnodb", "py", "rs", "rb", "lua", "doc", "complete" }) do
+for _, name in ipairs({ "cpp", "cnodb", "py", "rs", "rb", "lua", "doc", "complete", "ai" }) do
   if #only == 0 or vim.tbl_contains(only, name) then
     say("[" .. name .. "]")
     if name == "cnodb" then

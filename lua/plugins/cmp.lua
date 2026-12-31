@@ -16,13 +16,18 @@ return {
     -- For luasnip users.
     { "saadparwaiz1/cmp_luasnip" },
     { "rafamadriz/friendly-snippets" },
-    { "milanglacier/minuet-ai.nvim" },
     { "nvim-lua/plenary.nvim" },
   },
   config = function()
     local cmp = require("cmp")
     local luasnip = require("luasnip")
     require("luasnip.loaders.from_vscode").lazy_load()
+
+    -- Copilot の候補（薄い文字）を隠す / 戻す
+    local function hide_copilot(hidden)
+      vim.b.copilot_suggestion_hidden = hidden
+      require("copilot.suggestion").update_preview()
+    end
 
     cmp.setup({
       snippet = {
@@ -54,17 +59,26 @@ return {
         ["<C-f>"] = cmp.mapping.scroll_docs(4),
         ["<C-Space>"] = cmp.mapping.complete(),
         ["<C-e>"] = cmp.mapping.abort(),
-        ["<C-j>"] = require("minuet").make_cmp_map(),  -- 手動でClaude補完を呼ぶ
+        -- Copilot の候補（薄い文字）を採用する。出ていなければ呼び出す
+        ["<C-j>"] = cmp.mapping(function()
+          local copilot = require("copilot.suggestion")
+          if copilot.is_visible() then return copilot.accept() end
+          cmp.close()
+          hide_copilot(false)
+          if not copilot.is_visible() then copilot.next() end
+        end, { "i" }),
       }),
-      performance = { fetching_timeout = 2000 }, -- Claude 補完の応答を待つ（既定の 500ms では間に合わない）
       -- lazydev（vim.* API。Lua のみ）だけは他より先のグループに置く
       sources = vim.list_extend({ { name = "lazydev", group_index = 0 } }, cmp.config.sources({
         { name = "nvim_lsp" },
         { name = "luasnip" }, -- For luasnip users.
-        { name = "minuet" }, -- ← claude を minuet-ai 経由で使う場合
         { name = "buffer" },
         { name = "path" },
       })),
     })
+
+    -- 補完メニューと Copilot の候補が重ならないよう、メニューが開いている間は候補を隠す
+    cmp.event:on("menu_opened", function() hide_copilot(true) end)
+    cmp.event:on("menu_closed", function() hide_copilot(false) end)
   end,
 }
