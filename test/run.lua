@@ -212,6 +212,10 @@ function T.ai()
   report(ok and adapter ~= nil and adapter.name == name, "エージェント", cli and "Copilot CLI" or "CodeCompanion の内蔵ツール")
 end
 
+if not require("configs.copilot_switch").enabled then
+  T.ai = function() say("  -- Copilot は停止中のため省略（NVIM_COPILOT=off）") end
+end
+
 local v = vim.version()
 say(("Neovim %d.%d.%d"):format(v.major, v.minor, v.patch))
 for _, name in ipairs({ "cpp", "cnodb", "py", "rs", "rb", "lua", "doc", "complete", "ai" }) do

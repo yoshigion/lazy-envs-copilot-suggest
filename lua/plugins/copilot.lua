@@ -3,6 +3,7 @@
 -- 採用と手動での呼び出しは <C-j>（cmp.lua）。サインインは :Copilot auth
 return {
   "zbirenbaum/copilot.lua",
+  cond = require("configs.copilot_switch").enabled,
   cmd = "Copilot",
   event = "InsertEnter",
   opts = {

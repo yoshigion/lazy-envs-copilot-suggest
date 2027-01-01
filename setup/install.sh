@@ -300,6 +300,8 @@ do_ruby() {
 }
 
 # WSL2 では Windows 側の copilot も PATH に見えるため、Linux 側のものだけを数える
+# ~/.bashrc の export NVIM_COPILOT=off で、Neovim の Copilot を一時的に止めているか（lua/configs/copilot_switch.lua）
+copilot_enabled() { [ "${NVIM_COPILOT:-}" != off ]; }
 have_copilot() { [[ "$(command -v copilot || true)" == /* && "$(command -v copilot)" != /mnt/* ]]; }
 # Copilot の接続先。会社の GitHub（<会社名>.ghe.com）を使うときは COPILOT_GH_HOST で指定する
 copilot_host() {
@@ -370,6 +372,7 @@ do_plugins() {
   n="$(nvim --headless '+lua local n=0; for _,p in ipairs(require("lazy").plugins()) do if not p._.installed then n=n+1 end end; io.stdout:write("MISSING="..n.."\n")' +qa 2>/dev/null | grep -o 'MISSING=[0-9]*' || true)"
   if [ "$n" != "MISSING=0" ]; then tail -20 "$log"; die "プラグインの取得に失敗しました（${n:-起動エラー}）"; fi
   ok "プラグイン（版は lazy-lock.json のとおり）"
+  if ! copilot_enabled; then ok "Copilot は停止中（NVIM_COPILOT=off）"; return 0; fi
   # Copilot の言語サーバーを先に取得しておく（初回の補完を待たせず、社内プロキシの問題にもここで気づける）
   n="$(timeout 300 nvim --headless '+lua require("lazy").load({ plugins = { "copilot.lua" } }); local e, done; require("copilot.lsp.installer").ensure("binary", function(err) e, done = err, true end); vim.wait(280000, function() return done end, 100); io.stdout:write("LS=" .. ((done and not e) and "ok" or "ng:" .. tostring(e)) .. "\n")' +qa 2>/dev/null | grep -o 'LS=.*' || true)"
   if [ "$n" = "LS=ok" ]; then ok "Copilot の言語サーバー"; else warn "Copilot の言語サーバーを取得できませんでした（${n:-応答なし}）。https_proxy の設定を確認してください"; fi
@@ -394,7 +397,8 @@ do_check() {
     if [ "$got" = "$path" ]; then ok "$c $got"; else warn "$c は ${got:-なし}、versions.env は $path"; fi
   done
   if have_copilot; then ok "$(printf '%-26s %s' copilot "$(command -v copilot)")"; else warn "copilot（Copilot CLI）が見つかりません。エージェントは CodeCompanion の内蔵ツールで動きます"; fi
-  if copilot_signed_in; then ok "Copilot（$(copilot_host)）にサインイン済み（補完・チャット）"; else warn "Copilot（$(copilot_host)）にサインインしていません。nvim で :Copilot auth を実行してください"; fi
+  if ! copilot_enabled; then ok "Copilot は停止中（NVIM_COPILOT=off）"
+  elif copilot_signed_in; then ok "Copilot（$(copilot_host)）にサインイン済み（補完・チャット）"; else warn "Copilot（$(copilot_host)）にサインインしていません。nvim で :Copilot auth を実行してください"; fi
   if is_wsl && ! have win32yank.exe; then warn "win32yank.exe が見つかりません（Windows とのクリップボード共有に必要）"; fi
   if have ctags && [[ "$(ctags --version)" != *Universal* ]]; then warn "ctags が Universal Ctags ではありません"; fi
   case "$REPO" in /mnt/*) warn "リポジトリが Windows 側（$REPO）にあります。~/ 以下に置くと大幅に速くなります" ;; esac

@@ -5,6 +5,7 @@
 -- キーは lua/configs/keymaps.lua、エージェントの操作は lua/configs/agent.lua。
 return {
   "olimorris/codecompanion.nvim",
+  cond = require("configs.copilot_switch").enabled,
   dependencies = {
     { "nvim-lua/plenary.nvim" },
     { "nvim-treesitter/nvim-treesitter" },

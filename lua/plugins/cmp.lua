@@ -23,6 +23,7 @@ return {
     local luasnip = require("luasnip")
     require("luasnip.loaders.from_vscode").lazy_load()
 
+    local copilot_enabled = require("configs.copilot_switch").enabled
     -- Copilot の候補（薄い文字）を隠す / 戻す
     local function hide_copilot(hidden)
       vim.b.copilot_suggestion_hidden = hidden
@@ -59,8 +60,9 @@ return {
         ["<C-f>"] = cmp.mapping.scroll_docs(4),
         ["<C-Space>"] = cmp.mapping.complete(),
         ["<C-e>"] = cmp.mapping.abort(),
-        -- Copilot の候補（薄い文字）を採用する。出ていなければ呼び出す
+        -- Copilot の候補（薄い文字）を採用する。出ていなければ呼び出す。Copilot を止めている間は通常の補完を開く
         ["<C-j>"] = cmp.mapping(function()
+          if not copilot_enabled then return cmp.complete() end
           local copilot = require("copilot.suggestion")
           if copilot.is_visible() then return copilot.accept() end
           cmp.close()
@@ -78,7 +80,9 @@ return {
     })
 
     -- 補完メニューと Copilot の候補が重ならないよう、メニューが開いている間は候補を隠す
-    cmp.event:on("menu_opened", function() hide_copilot(true) end)
-    cmp.event:on("menu_closed", function() hide_copilot(false) end)
+    if copilot_enabled then
+      cmp.event:on("menu_opened", function() hide_copilot(true) end)
+      cmp.event:on("menu_closed", function() hide_copilot(false) end)
+    end
   end,
 }
