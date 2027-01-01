@@ -53,7 +53,6 @@ Neovim Lazy setup environment files for myself with GitHub Copilot
 │       ├── cmp.lua
 │       ├── codecompanion.lua
 │       ├── copilot.lua
-│       ├── denops.lua
 │       ├── lsp.lua
 │       ├── lualine.lua
 │       ├── none-ls.lua
@@ -63,7 +62,7 @@ Neovim Lazy setup environment files for myself with GitHub Copilot
 │       ├── render-markdown.lua
 │       ├── rustaceanvim.lua
 │       ├── telescope.lua
-│       └── vim-shareedit.lua
+│       └── which-key.lua
 ├── setup
 │   ├── README.md
 │   ├── copilot-lsp.json

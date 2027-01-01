@@ -232,7 +232,6 @@ do_node() {
   [ -d "$root/textlint" ] || pkgs+=("textlint@$TEXTLINT_VERSION")
   [ -d "$root/textlint-plugin-asciidoctor" ] || pkgs+=("textlint-plugin-asciidoctor@$TEXTLINT_ASCIIDOCTOR_VERSION")
   [ -d "$root/textlint-rule-preset-ja-technical-writing" ] || pkgs+=("textlint-rule-preset-ja-technical-writing@$TEXTLINT_JA_VERSION")
-  have deno || pkgs+=(deno) # denops.vim / vim-shareedit が使う
   if [ ${#pkgs[@]} -gt 0 ]; then npm install -g --loglevel=error --no-fund --no-audit "${pkgs[@]}"; fi
   ok "node $(node -v) / textlint $(textlint --version)"
 }
@@ -383,7 +382,7 @@ do_check() {
   load_pyenv || true
   step "導入状況（$(is_wsl && echo WSL2 || echo Ubuntu)）"
   local c path
-  for c in nvim ctags clangd lua-language-server marksman efm-langserver textlint basedpyright-langserver ruff rust-analyzer ruby-lsp rg node deno tmux bear sqlite3; do
+  for c in nvim ctags clangd lua-language-server marksman efm-langserver textlint basedpyright-langserver ruff rust-analyzer ruby-lsp rg node tmux bear sqlite3; do
     if path="$(command -v "$c")"; then ok "$(printf '%-26s %s' "$c" "$path")"; else warn "$(printf '%-26s 見つかりません' "$c")"; fi
   done
   local got
