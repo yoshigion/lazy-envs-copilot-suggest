@@ -161,6 +161,12 @@ end
 function T.ai()
   vim.cmd("silent! %bwipeout!")
   vim.cmd.edit(W .. "/py/main.py")
+  -- GitHub からの通知（利用権がない場合など）は選択画面になり、入力待ちで止まる。答えずに文面だけ控える
+  local notice
+  vim.lsp.handlers["window/showMessageRequest"] = function(_, params)
+    notice = params.message
+    return vim.NIL
+  end
   require("lazy").load({ plugins = { "copilot.lua" } })
   local client, started
   started = wait(60000, function()
@@ -175,9 +181,11 @@ function T.ai()
     or not r and "起動したが、60秒待っても応答なし（通信を確認して再実行）"
     or signed_in and "サインイン済み"
     or status == "NotSignedIn" and "未サインイン（:Copilot auth）"
+    or status == "NotAuthorized" and "サインイン済みだが、このアカウントでは Copilot を使えない"
     or status or vim.tbl_get(r, "err", "message") or "不明な応答"
   local host = require("configs.copilot_host").host() or "github.com"
-  report(status ~= nil, "Copilot の言語サーバー", host .. " " .. detail)
+  report(status ~= nil and status ~= "NotAuthorized", "Copilot の言語サーバー", host .. " " .. detail)
+  if notice then say("     GitHub からの通知: " .. notice) end
   if signed_in then -- 実際に候補が返るかは、サインイン後だけ確かめられる
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { "def fibonacci(n):", "    " })
     vim.wo.virtualedit = "onemore" -- 挿入モードと同じく、カーソルを行末の先に置く
